@@ -133,11 +133,12 @@ public class EventHandlers : CustomEventsHandler
 	public IEnumerator<float> BlueScreenOfDeath()
 	{
 		yield return Timing.WaitForSeconds( 3f );
+		List<Player> scps = [];
 		foreach ( Player ply in Player.List )
 		{
 			if ( ply.IsSCP )
 			{
-				ply.SetRole( RoleTypeId.Scp079 );
+				scps.Add( ply );
 			}
 			else
 			{
@@ -145,6 +146,12 @@ public class EventHandlers : CustomEventsHandler
 				ply.ClearInventory();
 			}
 		}
+
+		Player scp079 = scps.RandomItem();
+		scps.Remove( scp079 );
+		foreach ( Player ply in scps )
+			ply.SetRole( RoleTypeId.Scp0492 );
+
 		Map.SetColorOfLights( new Color( 0, 0.35f, 1f ) );
 		yield return Timing.WaitForSeconds( 5f );
 		Server.SendBroadcast( Instance.Config.BlueScreenOfDeathText, 15 );
@@ -507,7 +514,7 @@ public class EventHandlers : CustomEventsHandler
 	{
 		// Make 079 level up much faster
 		if ( CurrentGamemode == Gamemode.BlueScreenOfDeath )
-			ev.Amount *= 1000;
+			ev.Amount *= 5;
 	}
 
 	public override void OnPlayerEscaping( PlayerEscapingEventArgs ev )
