@@ -11,7 +11,7 @@
 - Class D is shrunk by 50% and needs to escape and become Chaos Insurgency to win
 
 ## Blue Screen of Death
-- All SCPs are switched to SCP-079, everyone else is switched to Scientist
+- One SCP is randomly chosen to become SCP-079, all other SCPs are switched to SCP-049-2, and everyone else is switched to Scientist
 - Scientists start with nothing; SCP-079 gains much more experience to be able to quickly level up
 - Scientists need to work together to obtain keycards and activate generators to kill SCP-079, before 079 can kill them
 - All lights on the map will turn blue
