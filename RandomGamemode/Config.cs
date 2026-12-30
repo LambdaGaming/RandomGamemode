@@ -1,17 +1,9 @@
 using System.ComponentModel;
-using Exiled.API.Interfaces;
 
 namespace RandomGamemode;
 
-public sealed class Config : IConfig
+public class Config
 {
-	[Description( "Whether the plugin is enabled or not." )]
-	public bool IsEnabled { get; set; } = true;
-
-	[Description( "Whether or not debug messages should be shown in the console." )]
-	public bool Debug { get; set; } = false;
-
-
 	[Description( "Chance of a gamemode being activated at the start of every round. Must be a whole number." )]
 	public int GamemodeChance { get; set; } = 10;
 

@@ -1,15 +1,20 @@
-﻿using Exiled.API.Enums;
-using Exiled.API.Extensions;
-using Exiled.API.Features;
-using Exiled.API.Features.Doors;
-using Exiled.API.Features.Pickups.Projectiles;
-using Exiled.API.Features.Roles;
-using Exiled.Events.EventArgs.Map;
-using Exiled.Events.EventArgs.Player;
-using Exiled.Events.EventArgs.Server;
+﻿using CustomPlayerEffects;
+using Interactables.Interobjects.DoorUtils;
+using InventorySystem.Items;
+using LabApi.Events.Arguments.PlayerEvents;
+using LabApi.Events.Arguments.Scp079Events;
+using LabApi.Events.Arguments.ServerEvents;
+using LabApi.Events.CustomHandlers;
+using LabApi.Features.Enums;
+using LabApi.Features.Extensions;
+using LabApi.Features.Wrappers;
+using MapGeneration;
 using MEC;
 using PlayerRoles;
+using Respawning;
+using Respawning.Waves;
 using UnityEngine;
+using static RandomGamemode.RandomGamemode;
 
 namespace RandomGamemode;
 
@@ -28,14 +33,10 @@ enum Gamemode
 	TroubleInLightContainment
 }
 
-public class EventHandlers
+public class EventHandlers : CustomEventsHandler
 {
-	private Plugin plugin;
 	private Gamemode CurrentGamemode;
 	private bool resetFriendlyFire;
-    private System.Random rand = new();
-
-	public EventHandlers( Plugin plugin ) => this.plugin = plugin;
 
 	private void StartGamemode( Gamemode gm )
 	{
@@ -53,13 +54,32 @@ public class EventHandlers
 			case Gamemode.LivingLikeLarry: Timing.RunCoroutine( LivingLikeLarry() ); break;
 			case Gamemode.TroubleInLightContainment: Timing.RunCoroutine( TroubleInLightContainment() ); break;
 		}
-		Map.Broadcast( 6, string.Format( plugin.Config.StartText, Plugin.GetGamemodeName( CurrentGamemode ) ) );
+		Server.SendBroadcast( string.Format( Instance.Config.StartText, RandomGamemode.GetGamemodeName( CurrentGamemode ) ), 6 );
 	}
 
 	private IEnumerator<float> DelayedRoundEnd( float delay )
 	{
 		yield return Timing.WaitForSeconds( delay );
-		Round.EndRound( true );
+		Round.End( true );
+	}
+
+	private void PauseRespawnWaves( bool paused )
+	{
+		foreach ( SpawnableWaveBase wave in WaveManager.Waves )
+		{
+			if ( wave is TimeBasedWave timedWave )
+				timedWave.Timer.IsForcefullyPaused = paused;
+		}
+	}
+
+	private void AddPlayerPermission( Player ply, PlayerPermissions perm )
+	{
+		ply.ReferenceHub.serverRoles.Permissions |= ( ulong ) perm;
+	}
+
+	private void RemovePlayerPermission( Player ply, PlayerPermissions perm )
+	{
+		ply.ReferenceHub.serverRoles.Permissions &= ~( ( ulong ) perm );
 	}
 
 #region Gamemodes
@@ -71,8 +91,8 @@ public class EventHandlers
 
 		foreach ( Player ply in Player.List )
 		{
-			if ( ply.IsScp )
-				ply.Role.Set( RoleTypeId.FacilityGuard );
+			if ( ply.IsSCP )
+				ply.SetRole( RoleTypeId.FacilityGuard );
 
 			yield return Timing.WaitForSeconds( 0.5f );
 			ply.ClearInventory();
@@ -80,12 +100,13 @@ public class EventHandlers
 			for ( int i = 0; i < 7; i++ )
 				ply.AddItem( ItemType.SCP018 );
 
-			ply.Position = RoleTypeId.NtfCaptain.GetRandomSpawnLocation().Position;
-			ply.RemoteAdminPermissions |= PlayerPermissions.FriendlyFireDetectorImmunity;
+			RoleTypeId.NtfCaptain.TryGetRandomSpawnPoint( out Vector3 pos, out float ang );
+			ply.Position = pos;
+			AddPlayerPermission( ply, PlayerPermissions.FriendlyFireDetectorImmunity );
 		}
 		yield return Timing.WaitForSeconds( 5f );
-		Map.Broadcast( 15, plugin.Config.DodgeBallText );
-		Respawn.PauseWaves();
+		Server.SendBroadcast( Instance.Config.DodgeBallText, 15 );
+		PauseRespawnWaves( true );
 	}
 
 	public IEnumerator<float> PeanutRaid()
@@ -93,20 +114,20 @@ public class EventHandlers
 		yield return Timing.WaitForSeconds( 3f );
 		foreach ( Player ply in Player.List )
 		{
-			if ( ply.IsScp )
+			if ( ply.IsSCP )
 			{
-				ply.Role.Set( RoleTypeId.ClassD );
+				ply.SetRole( RoleTypeId.ClassD );
 				yield return Timing.WaitForSeconds( 0.5f );
 				ply.Scale *= 0.25f;
 			}
 			else
 			{
-				ply.Role.Set( RoleTypeId.Scp173 );
+				ply.SetRole( RoleTypeId.Scp173 );
 			}
 		}
 		yield return Timing.WaitForSeconds( 5f );
-		Map.Broadcast( 15, plugin.Config.PeanutRaidText );
-		Respawn.PauseWaves();
+		Server.SendBroadcast( Instance.Config.PeanutRaidText, 15 );
+		PauseRespawnWaves( true );
 	}
 
 	public IEnumerator<float> BlueScreenOfDeath()
@@ -114,25 +135,20 @@ public class EventHandlers
 		yield return Timing.WaitForSeconds( 3f );
 		foreach ( Player ply in Player.List )
 		{
-			if ( ply.IsScp )
+			if ( ply.IsSCP )
 			{
-				ply.Role.Set( RoleTypeId.Scp079 );
+				ply.SetRole( RoleTypeId.Scp079 );
 			}
 			else
 			{
-				ply.Role.Set( RoleTypeId.Scientist );
+				ply.SetRole( RoleTypeId.Scientist );
 				ply.ClearInventory();
 			}
 		}
-		Map.ChangeLightsColor( new Color( 0, 0.35f, 1f ) );
+		Map.SetColorOfLights( new Color( 0, 0.35f, 1f ) );
 		yield return Timing.WaitForSeconds( 5f );
-		Map.Broadcast( 15, plugin.Config.BlueScreenOfDeathText );
-		Respawn.PauseWaves();
-		foreach ( Player ply in Player.List )
-		{
-			if ( ply.Role is Scp079Role scp079 )
-				scp079.Level = 3;
-		}
+		Server.SendBroadcast( Instance.Config.BlueScreenOfDeathText, 15 );
+		PauseRespawnWaves( true );
 	}
 
 	public IEnumerator<float> NightOfTheLivingNerd()
@@ -140,28 +156,29 @@ public class EventHandlers
 		yield return Timing.WaitForSeconds( 3f );
 		foreach ( Player ply in Player.List )
 		{
-			if ( ply.IsScp )
+			if ( ply.IsSCP )
 			{
-				ply.Role.Set( RoleTypeId.Scientist );
+				ply.SetRole( RoleTypeId.Scientist );
 				ply.ClearInventory();
 				ply.AddItem( ItemType.GunLogicer );
 				ply.AddItem( ItemType.Flashlight );
 				ply.AddItem( ItemType.KeycardFacilityManager );
-				ply.SetAmmo( AmmoType.Nato762, 1000 );
-				ply.Position = RoleTypeId.Scp939.GetRandomSpawnLocation().Position;
-				ply.EnableEffect( EffectType.MovementBoost );
+				ply.SetAmmo( ItemType.Ammo762x39, 1000 );
+				RoleTypeId.Scp939.TryGetRandomSpawnPoint( out Vector3 pos, out float ang );
+				ply.Position = pos;
+				ply.EnableEffect<MovementBoost>();
 			}
 			else
 			{
-				ply.Role.Set( RoleTypeId.ClassD );
+				ply.SetRole( RoleTypeId.ClassD );
 				ply.AddItem( ItemType.Flashlight );
 				ply.AddItem( ItemType.SCP268 );
 			}
 		}
-		Map.TurnOffAllLights( 5000 );
+		Map.TurnOffLights( 5000 );
 		yield return Timing.WaitForSeconds( 5f );
-		Map.Broadcast( 15, plugin.Config.LivingNerdText );
-		Respawn.PauseWaves();
+		Server.SendBroadcast( Instance.Config.LivingNerdText, 15 );
+		PauseRespawnWaves( true );
 	}
 
 	public IEnumerator<float> Randomizer()
@@ -185,14 +202,14 @@ public class EventHandlers
 		PlyList.AddRange( Player.List );
 		yield return Timing.WaitForSeconds( 1f );
 		Player scp = PlyList.RandomItem();
-		scp.Role.Set( scps.RandomItem() );
+		scp.SetRole( scps.RandomItem() );
 		PlyList.RemoveAt( PlyList.IndexOf( scp ) );
 
 		// Set random roles for the rest of the players
 		foreach ( Player ply in PlyList )
 		{
-			ply.Role.Set( roles.RandomItem() );
-			ply.RemoteAdminPermissions |= PlayerPermissions.FriendlyFireDetectorImmunity;
+			ply.SetRole( roles.RandomItem() );
+			AddPlayerPermission( ply, PlayerPermissions.FriendlyFireDetectorImmunity );
 		}
 
 		yield return Timing.WaitForSeconds( 1f );
@@ -201,9 +218,15 @@ public class EventHandlers
 		foreach ( Player ply in Player.List )
 		{
 			if ( ply.Role == RoleTypeId.Scp0492 )
-				ply.Position = RoleTypeId.ClassD.GetRandomSpawnLocation().Position;
+			{
+				RoleTypeId.ClassD.TryGetRandomSpawnPoint( out Vector3 pos, out float ang );
+				ply.Position = pos;
+			}
 			else
-				ply.Position = roles.RandomItem().GetRandomSpawnLocation().Position;
+			{
+				roles.RandomItem().TryGetRandomSpawnPoint( out Vector3 pos, out float ang );
+				ply.Position = pos;
+			}
 		}
 
 		// Set random inventory items
@@ -213,10 +236,10 @@ public class EventHandlers
 			ply.ClearInventory();
 			ply.AddItem( ItemType.KeycardO5 );
 			for ( int i = 0; i < 7; i++ )
-				ply.AddItem( ( ItemType ) items.GetValue( rand.Next( items.Length ) ) );
+				ply.AddItem( ( ItemType ) items.GetValue( UnityEngine.Random.Range( 0, items.Length ) ) );
 		}
 		yield return Timing.WaitForSeconds( 5f );
-		Map.Broadcast( 15, plugin.Config.RandomizerText );
+		Server.SendBroadcast( Instance.Config.RandomizerText, 15 );
 	}
 
 	public IEnumerator<float> AnnoyingMimicry()
@@ -224,25 +247,25 @@ public class EventHandlers
 		yield return Timing.WaitForSeconds( 3f );
 		foreach ( Player ply in Player.List )
 		{
-			if ( ply.IsScp )
+			if ( ply.IsSCP )
 			{
-                    ply.Role.Set( RoleTypeId.Scp939 );
-                }
+					ply.SetRole( RoleTypeId.Scp939 );
+				}
 			else
 			{
-                    ply.Role.Set( RoleTypeId.ClassD );
+					ply.SetRole( RoleTypeId.ClassD );
 				ply.AddItem( ItemType.Jailbird );
-                }
+				}
 		}
 		yield return Timing.WaitForSeconds( 5f );
-		Map.Broadcast( 15, plugin.Config.AnnoyingMimicryText );
-		Respawn.PauseWaves();
+		Server.SendBroadcast( Instance.Config.AnnoyingMimicryText, 15 );
+		PauseRespawnWaves( true );
 	}
 
 	public IEnumerator<float> LockedIn()
 	{
 		yield return Timing.WaitForSeconds( 5f );
-		Map.Broadcast( 15, plugin.Config.LockedInText );
+		Server.SendBroadcast( Instance.Config.LockedInText, 15 );
 	}
 
 	public IEnumerator<float> Infection()
@@ -250,11 +273,11 @@ public class EventHandlers
 		yield return Timing.WaitForSeconds( 3f );
 		foreach ( Player ply in Player.List )
 		{
-			if ( ply.IsScp )
-				ply.Role.Set( RoleTypeId.Scp049 );
+			if ( ply.IsSCP )
+				ply.SetRole( RoleTypeId.Scp049 );
 		}
 		yield return Timing.WaitForSeconds( 5f );
-		Map.Broadcast( 15, plugin.Config.InfectionText );
+		Server.SendBroadcast( Instance.Config.InfectionText, 15 );
 	}
 
 	public IEnumerator<float> LivingLikeLarry()
@@ -262,21 +285,21 @@ public class EventHandlers
 		yield return Timing.WaitForSeconds( 3f );
 		foreach ( Player ply in Player.List )
 		{
-			if ( ply.IsScp )
+			if ( ply.IsSCP )
 			{
-				ply.Role.Set( RoleTypeId.ClassD );
-				ply.Position = Door.Get( DoorType.Scp173Bottom ).Position + ( Vector3.up * 2 );
+				ply.SetRole( RoleTypeId.ClassD );
+				ply.Position = Door.Get( DoorName.Lcz173Bottom ).Position + ( Vector3.up * 2 );
 				ply.AddItem( ItemType.KeycardO5 );
 			}
 			else
 			{
-				ply.Role.Set( RoleTypeId.Scp106 );
-				ply.Position = Door.Get( DoorType.Scp173Gate ).Position + ( Vector3.up * 2 );
+				ply.SetRole( RoleTypeId.Scp106 );
+				ply.Position = Door.Get( DoorName.Lcz173Gate ).Position + ( Vector3.up * 2 );
 			}
 		}
 		yield return Timing.WaitForSeconds( 5f );
-		Map.Broadcast( 15, plugin.Config.LivingLikeLarryText );
-		Respawn.PauseWaves();
+		Server.SendBroadcast( Instance.Config.LivingLikeLarryText, 15 );
+		PauseRespawnWaves( true );
 	}
 
 	public IEnumerator<float> TroubleInLightContainment()
@@ -285,12 +308,12 @@ public class EventHandlers
 		List<Door> doors = [];
 		foreach ( Door door in Door.List )
 		{
-			if ( door.Zone == ZoneType.LightContainment )
+			if ( door.Zone == FacilityZone.LightContainment )
 			{
 				doors.Add( door );
-				door.IsOpen = true;
-				if ( door.IsCheckpoint )
-					door.Lock( DoorLockType.NoPower );
+				door.IsOpened = true;
+				if ( door is CheckpointDoor )
+					door.Lock( DoorLockReason.NoPower, true );
 			}
 		}
 
@@ -302,13 +325,13 @@ public class EventHandlers
 		];
 		foreach ( Player ply in Player.List )
 		{
-			if ( ply.IsScp )
+			if ( ply.IsSCP )
 			{
-				ply.Role.Set( RoleTypeId.Scp3114 );
+				ply.SetRole( RoleTypeId.Scp3114 );
 			}
 			else
 			{
-				ply.Role.Set( RoleTypeId.ClassD );
+				ply.SetRole( RoleTypeId.ClassD );
 				ply.Position = doors.RandomItem().Position + ( Vector3.up * 2 );
 			}
 
@@ -316,28 +339,28 @@ public class EventHandlers
 				ply.AddItem( weps.RandomItem() );
 		}
 
-		foreach ( Door ev in Door.List.Where( ( door ) => door.IsElevator ) )
+		foreach ( Door ev in Door.List.Where( ( door ) => door is ElevatorDoor ) )
 		{
-			ev.IsOpen = false;
-			ev.Lock( DoorLockType.NoPower );
+			ev.IsOpened = false;
+			ev.Lock( DoorLockReason.NoPower, true );
 		}
 		yield return Timing.WaitForSeconds( 5f );
-		Map.Broadcast( 15, plugin.Config.TroubleInLightContainmentText );
-		Respawn.PauseWaves();
+		Server.SendBroadcast( Instance.Config.TroubleInLightContainmentText, 15 );
+		PauseRespawnWaves( true );
 	}
 #endregion
 
 #region Events
-	public void OnRoundStart()
+	public override void OnServerRoundStarted()
 	{
-		if ( Plugin.NextGamemode != Gamemode.Invalid )
+		if ( RandomGamemode.NextGamemode != Gamemode.Invalid )
 		{
-			StartGamemode( Plugin.NextGamemode );
-			Plugin.NextGamemode = Gamemode.Invalid;
+			StartGamemode( RandomGamemode.NextGamemode );
+			RandomGamemode.NextGamemode = Gamemode.Invalid;
 		}
-		else if ( rand.Next( 1, 101 ) <= plugin.Config.GamemodeChance )
+		else if ( UnityEngine.Random.Range( 1, 101 ) <= Instance.Config.GamemodeChance )
 		{
-			CurrentGamemode = Plugin.EnabledList.RandomItem();
+			CurrentGamemode = RandomGamemode.EnabledList.RandomItem();
 			StartGamemode( CurrentGamemode );
 		}
 
@@ -345,7 +368,7 @@ public class EventHandlers
 			Timing.RunCoroutine( DelayedRoundEnd( 900 ), "DelayedRoundEnd" );
 	}
 
-	public void OnWaitingForPlayers()
+	public override void OnServerWaitingForPlayers()
 	{
 		if ( resetFriendlyFire )
 		{
@@ -354,14 +377,14 @@ public class EventHandlers
 		}
 	}
 
-	public void OnRoundEnding( EndingRoundEventArgs ev )
+	public override void OnServerRoundEnding( RoundEndingEventArgs ev )
 	{
 		int totalAlive = 0;
 		foreach ( Player ply in Player.List )
 		{
 			if ( ply.IsAlive )
 				totalAlive++;
-			ply.RemoteAdminPermissions &= ~PlayerPermissions.FriendlyFireDetectorImmunity;
+			RemovePlayerPermission( ply, PlayerPermissions.FriendlyFireDetectorImmunity );
 		}
 
 		if ( CurrentGamemode == Gamemode.Randomizer && totalAlive > 1 )
@@ -371,30 +394,29 @@ public class EventHandlers
 		}
 	}
 
-	public void OnRoundEnd( RoundEndedEventArgs ev )
+	public override void OnServerRoundEnded( RoundEndedEventArgs ev )
 	{
 		// Broadcast that the gamemode has ended
 		if ( CurrentGamemode > 0 )
 		{
-			Map.Broadcast( 6, string.Format( plugin.Config.EndText, Plugin.GetGamemodeName( CurrentGamemode ) ) );
+			Server.SendBroadcast( string.Format( Instance.Config.EndText, RandomGamemode.GetGamemodeName( CurrentGamemode ) ), 6 );
 			CurrentGamemode = 0;
 			Timing.KillCoroutines( "DelayedRoundEnd" );
-			Respawn.ResumeWaves();
+			PauseRespawnWaves( false );
 		}
 	}
 
-	public void OnGrenadeThrown( ThrownProjectileEventArgs ev )
+	public override void OnPlayerThrewProjectile( PlayerThrewProjectileEventArgs ev )
 	{
 		// Increase size and decrease fuse time of dodgeballs
 		if ( CurrentGamemode == Gamemode.Dodgeball && ev.Projectile is Scp018Projectile scp018 )
 		{
-			scp018.Scale *= 3;
-			scp018.FuseTime = 1;
+			scp018.RemainingTime = 1;
 			ev.Player.AddItem( ItemType.SCP018 );
 		}
 	}
 
-	public void OnItemDropped( DroppingItemEventArgs ev )
+	public override void OnPlayerDroppingItem( PlayerDroppingItemEventArgs ev )
 	{
 		// Disable dropping dodgeballs so players don't lose all of them
 		if ( CurrentGamemode == Gamemode.Dodgeball )
@@ -403,7 +425,7 @@ public class EventHandlers
 		}
 	}
 
-	public void OnGeneratorDeactivate( StoppingGeneratorEventArgs ev )
+	public override void OnPlayerDeactivatingGenerator( PlayerDeactivatingGeneratorEventArgs ev )
 	{
 		// Prevent generators from being deactivated once they're active
 		if ( CurrentGamemode == Gamemode.BlueScreenOfDeath )
@@ -412,43 +434,49 @@ public class EventHandlers
 		}
 	}
 
-	public void OnRespawn( RespawningTeamEventArgs ev )
+	public override void OnServerWaveRespawning( WaveRespawningEventArgs ev )
 	{
 		// Change spawn location for Locked in gamemode
 		if ( CurrentGamemode == Gamemode.LockedIn )
 		{
-			if ( ev.Wave.Team == Team.FoundationForces )
+			if ( ev.Wave.Faction == Faction.FoundationStaff )
 			{
 				Timing.CallDelayed( 3, () => {
-					foreach( Player ply in ev.Players )
-						ply.Position = RoleTypeId.FacilityGuard.GetRandomSpawnLocation().Position;
+					foreach( Player ply in ev.SpawningPlayers )
+					{
+						RoleTypeId.FacilityGuard.TryGetRandomSpawnPoint( out Vector3 pos, out float ang );
+						ply.Position = pos;
+					}
 				} );
 			}
-			else if ( ev.Wave.Team == Team.ChaosInsurgency )
+			else if ( ev.Wave.Faction == Faction.FoundationEnemy )
 			{
 				Timing.CallDelayed( 3, () => {
 					List<RoleTypeId> scps = [
 						RoleTypeId.Scp939, RoleTypeId.Scp049, RoleTypeId.Scp096,
 						RoleTypeId.Scp173, RoleTypeId.Scp106
 					];
-					foreach ( Player ply in ev.Players )
-						ply.Position = scps.RandomItem().GetRandomSpawnLocation().Position;
+					foreach ( Player ply in ev.SpawningPlayers )
+					{
+						scps.RandomItem().TryGetRandomSpawnPoint( out Vector3 pos, out float ang );
+						ply.Position = pos;
+					}
 				} );
 			}
 		}
 	}
 
-	public void OnPlayerDied( DiedEventArgs ev )
+	public override void OnPlayerDeath( PlayerDeathEventArgs ev )
 	{
 		// Respawn killed players as 939 for Annoying Mimicry gamemode, and 049-2 for Infection
 		if ( CurrentGamemode == Gamemode.AnnoyingMimicry )
 		{
-			Timing.CallDelayed( 3, () => ev.Player.Role.Set( RoleTypeId.Scp939 ) );
+			Timing.CallDelayed( 3, () => ev.Player.SetRole( RoleTypeId.Scp939 ) );
 		}
 		else if ( CurrentGamemode == Gamemode.Infection )
 		{
 			Timing.CallDelayed( 3, () => {
-				ev.Player.Role.Set( RoleTypeId.Scp0492 );
+				ev.Player.SetRole( RoleTypeId.Scp0492 );
 				ev.Player.Scale *= 1.15f;
 				ev.Player.MaxHealth = 400;
 				ev.Player.Health = 400;
@@ -456,21 +484,36 @@ public class EventHandlers
 		}
 		else if ( CurrentGamemode == Gamemode.TroubleInLightContainment )
 		{
-			if ( ev.Attacker?.IsScp is true )
-				ev.Attacker.EnableEffect( EffectType.Invisible, duration: 20 );
+			if ( ev.Attacker?.IsSCP is true )
+				ev.Attacker.EnableEffect<Invisible>( duration: 20 );
 		}
 	}
 
-	public void OnDoorUse( InteractingDoorEventArgs ev )
+	public override void OnPlayerInteractingDoor( PlayerInteractingDoorEventArgs ev )
 	{
 		// Disable using gates for Annoying Mimicry and Locked In gamemodes
-		if ( ( CurrentGamemode == Gamemode.AnnoyingMimicry || CurrentGamemode == Gamemode.LockedIn ) && ( ev.Door == Door.Get( DoorType.GateA ) || ev.Door == Door.Get( DoorType.GateB ) ) )
+		if ( ( CurrentGamemode == Gamemode.AnnoyingMimicry || CurrentGamemode == Gamemode.LockedIn ) && ( ev.Door == Door.Get( DoorName.EzGateA ) || ev.Door == Door.Get( DoorName.EzGateB ) ) )
 			ev.IsAllowed = false;
 	}
 
-	public void OnDecon( DecontaminatingEventArgs ev )
+	public override void OnServerLczDecontaminationStarting( LczDecontaminationStartingEventArgs ev )
 	{
+		// Don't decontaminate during Locked In gamemode
 		if ( CurrentGamemode == Gamemode.LockedIn )
+			ev.IsAllowed = false;
+	}
+
+	public override void OnScp079GainingExperience( Scp079GainingExperienceEventArgs ev )
+	{
+		// Make 079 level up much faster
+		if ( CurrentGamemode == Gamemode.BlueScreenOfDeath )
+			ev.Amount *= 1000;
+	}
+
+	public override void OnPlayerEscaping( PlayerEscapingEventArgs ev )
+	{
+		// Don't allow escaping during Dodgeball
+		if ( CurrentGamemode == Gamemode.Dodgeball )
 			ev.IsAllowed = false;
 	}
 #endregion

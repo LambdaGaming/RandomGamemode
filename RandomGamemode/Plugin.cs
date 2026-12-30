@@ -1,53 +1,45 @@
-using Exiled.API.Enums;
-using Exiled.API.Features;
-using events = Exiled.Events.Handlers;
+using LabApi.Events.CustomHandlers;
+using LabApi.Features;
+using LabApi.Loader.Features.Plugins;
 
 namespace RandomGamemode;
 
-public class Plugin : Plugin<Config>
+public class RandomGamemode : Plugin<Config>
 {
-	private EventHandlers EventHandlers;
-	public override Version Version { get; } = new Version( 2, 8, 0 );
-	public override Version RequiredExiledVersion { get; } = new Version( 9, 15, 0 );
+	public override string Name => "Random Gamemode";
+	public override string Description => "Configurable chance of activating a special gamemode when the round starts.";
 	public override string Author { get; } = "OPGman";
-	public override PluginPriority Priority { get; } = PluginPriority.Medium;
+	public override Version Version => new( 3, 0, 0 );
+	public override Version RequiredApiVersion { get; } = new Version( LabApiProperties.CompiledVersion );
 
-	internal static List<Gamemode> EnabledList = new List<Gamemode>();
+	public static RandomGamemode Instance = null!;
+	public EventHandlers Events { get; } = new();
+
+	internal static List<Gamemode> EnabledList = [];
 	internal static Gamemode NextGamemode = Gamemode.Invalid;
 
 	internal static string GetGamemodeName( Gamemode gm )
 	{
-		switch ( gm )
+		return gm switch
 		{
-			case Gamemode.Dodgeball: return "Dodgeball";
-			case Gamemode.PeanutRaid: return "Peanut Raid";
-			case Gamemode.BlueScreenOfDeath: return "Blue Screen of Death";
-			case Gamemode.NightOfTheLivingNerd: return "Night of the Living Nerd";
-			case Gamemode.Randomizer: return "Randomizer";
-			case Gamemode.AnnoyingMimicry: return "Annoying Mimicry";
-			case Gamemode.LockedIn: return "Locked In";
-			case Gamemode.Infection: return "Infection";
-			case Gamemode.LivingLikeLarry: return "Living Like Larry";
-			case Gamemode.TroubleInLightContainment: return "Trouble in Light Containment";
-			default: return "Invalid Gamemode";
-		}
+			Gamemode.Dodgeball => "Dodgeball",
+			Gamemode.PeanutRaid => "Peanut Raid",
+			Gamemode.BlueScreenOfDeath => "Blue Screen of Death",
+			Gamemode.NightOfTheLivingNerd => "Night of the Living Nerd",
+			Gamemode.Randomizer => "Randomizer",
+			Gamemode.AnnoyingMimicry => "Annoying Mimicry",
+			Gamemode.LockedIn => "Locked In",
+			Gamemode.Infection => "Infection",
+			Gamemode.LivingLikeLarry => "Living Like Larry",
+			Gamemode.TroubleInLightContainment => "Trouble in Light Containment",
+			_ => "Invalid Gamemode",
+		};
 	}
 
-	public override void OnEnabled()
+	public override void Enable()
 	{
-		base.OnEnabled();
-		EventHandlers = new EventHandlers( this );
-		events.Server.RoundStarted += EventHandlers.OnRoundStart;
-		events.Server.WaitingForPlayers += EventHandlers.OnWaitingForPlayers;
-		events.Server.RoundEnded += EventHandlers.OnRoundEnd;
-		events.Player.ThrownProjectile += EventHandlers.OnGrenadeThrown;
-		events.Player.DroppingItem += EventHandlers.OnItemDropped;
-		events.Server.EndingRound += EventHandlers.OnRoundEnding;
-		events.Player.StoppingGenerator += EventHandlers.OnGeneratorDeactivate;
-		events.Server.RespawningTeam += EventHandlers.OnRespawn;
-		events.Player.Died += EventHandlers.OnPlayerDied;
-		events.Player.InteractingDoor += EventHandlers.OnDoorUse;
-		events.Map.Decontaminating += EventHandlers.OnDecon;
+		Instance = this;
+		CustomHandlersManager.RegisterEventsHandler( Events );
 
 		// This ensures that the chances of a gamemode being selected are still the same, even if some are disabled
 		if ( Config.DodgeBallEnabled )
@@ -72,20 +64,9 @@ public class Plugin : Plugin<Config>
 			EnabledList.Add( Gamemode.TroubleInLightContainment );
 	}
 
-	public override void OnDisabled()
+	public override void Disable()
 	{
-		base.OnDisabled();
-		events.Server.RoundStarted -= EventHandlers.OnRoundStart;
-		events.Server.WaitingForPlayers -= EventHandlers.OnWaitingForPlayers;
-		events.Server.RoundEnded -= EventHandlers.OnRoundEnd;
-		events.Player.ThrownProjectile -= EventHandlers.OnGrenadeThrown;
-		events.Player.DroppingItem -= EventHandlers.OnItemDropped;
-		events.Server.EndingRound -= EventHandlers.OnRoundEnding;
-		events.Player.StoppingGenerator -= EventHandlers.OnGeneratorDeactivate;
-		events.Server.RespawningTeam -= EventHandlers.OnRespawn;
-		events.Player.Died -= EventHandlers.OnPlayerDied;
-		events.Player.InteractingDoor -= EventHandlers.OnDoorUse;
-		events.Map.Decontaminating -= EventHandlers.OnDecon;
-		EventHandlers = null;
+		Instance = null!;
+		CustomHandlersManager.UnregisterEventsHandler( Events );
 	}
 }

@@ -1,5 +1,5 @@
 # RandomGamemode
- EXILED plugin for SCP:SL that has a configurable chance (10% by default) of activating a special gamemode when the round starts. Below is the current list of gamemodes.
+ SCP:SL LabAPI plugin that has a configurable chance (10% by default) of activating a special gamemode when the round starts. Below is the current list of gamemodes.
  
 ## Dodgeball
 - Players spawn as either Class D, Scientist, or Guard on the surface at the MTF spawn
@@ -12,10 +12,10 @@
 
 ## Blue Screen of Death
 - All SCPs are switched to SCP-079, everyone else is switched to Scientist
-- SCP-079 starts off at level 3, scientists start with nothing
-- Scientists need to work together to obtain keycards and access heavy containment to kill SCP-079, before 079 can kill them
+- Scientists start with nothing; SCP-079 gains much more experience to be able to quickly level up
+- Scientists need to work together to obtain keycards and activate generators to kill SCP-079, before 079 can kill them
 - All lights on the map will turn blue
-- The round will end after 15 minutes if 079 isn't killed in time
+- The round will end after 15 minutes if 079 isn't killed before then
 
 ## Night of the Living Nerd
 - All SCPs are switched to Scientist, everyone else is switched to Class D
